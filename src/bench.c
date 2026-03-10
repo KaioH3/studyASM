@@ -167,10 +167,40 @@ int main(void) {
     for (int i = 0; i < BENCH_ITERS; i++)
         xor_cipher(scratch, DATA_SIZE, key, key_len);
     clock_gettime(CLOCK_MONOTONIC, &end);
-    r.name = "ASM";
+    r.name = "ASM (scalar)";
     r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
     r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
     print_result(&r);
+
+    memcpy(scratch, data, DATA_SIZE);
+    for (int i = 0; i < WARMUP_ITERS; i++)
+        xor_cipher_simd(scratch, DATA_SIZE, key, key_len);
+
+    memcpy(scratch, data, DATA_SIZE);
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < BENCH_ITERS; i++)
+        xor_cipher_simd(scratch, DATA_SIZE, key, key_len);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (SIMD)";
+    r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
+    r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
+    print_result(&r);
+
+#if defined(__x86_64__) || defined(_M_X64)
+    memcpy(scratch, data, DATA_SIZE);
+    for (int i = 0; i < WARMUP_ITERS; i++)
+        xor_cipher_avx2(scratch, DATA_SIZE, key, key_len);
+
+    memcpy(scratch, data, DATA_SIZE);
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < BENCH_ITERS; i++)
+        xor_cipher_avx2(scratch, DATA_SIZE, key, key_len);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (AVX2)";
+    r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
+    r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
+    print_result(&r);
+#endif
 
     memcpy(scratch, data, DATA_SIZE);
     for (int i = 0; i < WARMUP_ITERS; i++)
@@ -198,10 +228,36 @@ int main(void) {
     for (int i = 0; i < BENCH_ITERS; i++)
         USE_RESULT_64(hex_encode(data, DATA_SIZE, out_buf));
     clock_gettime(CLOCK_MONOTONIC, &end);
-    r.name = "ASM";
+    r.name = "ASM (scalar)";
     r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
     r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
     print_result(&r);
+
+    for (int i = 0; i < WARMUP_ITERS; i++)
+        USE_RESULT_64(hex_encode_simd(data, DATA_SIZE, out_buf));
+
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < BENCH_ITERS; i++)
+        USE_RESULT_64(hex_encode_simd(data, DATA_SIZE, out_buf));
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (SIMD)";
+    r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
+    r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
+    print_result(&r);
+
+#if defined(__x86_64__) || defined(_M_X64)
+    for (int i = 0; i < WARMUP_ITERS; i++)
+        USE_RESULT_64(hex_encode_avx2(data, DATA_SIZE, out_buf));
+
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < BENCH_ITERS; i++)
+        USE_RESULT_64(hex_encode_avx2(data, DATA_SIZE, out_buf));
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (AVX2)";
+    r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
+    r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
+    print_result(&r);
+#endif
 
     for (int i = 0; i < WARMUP_ITERS; i++)
         USE_RESULT_64(hex_encode_c(data, DATA_SIZE, out_buf));
@@ -256,7 +312,19 @@ int main(void) {
     for (int i = 0; i < BENCH_ITERS; i++)
         USE_RESULT_32(crc32_hash(data, DATA_SIZE));
     clock_gettime(CLOCK_MONOTONIC, &end);
-    r.name = "ASM";
+    r.name = "ASM (scalar)";
+    r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
+    r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
+    print_result(&r);
+
+    for (int i = 0; i < WARMUP_ITERS; i++)
+        USE_RESULT_32(crc32_hash_simd(data, DATA_SIZE));
+
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < BENCH_ITERS; i++)
+        USE_RESULT_32(crc32_hash_simd(data, DATA_SIZE));
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (SIMD/HW)";
     r.ns_per_iter = time_ns(&start, &end) / BENCH_ITERS;
     r.mb_per_sec = (double)DATA_SIZE / r.ns_per_iter * 1000.0;
     print_result(&r);
