@@ -156,12 +156,116 @@ static void test_gemm_i8(void) {
     TEST_ASSERT_EQ_I32(C3[3], 8, "gemm identity C[1][1]");
 }
 
+/* ===== gemm_i8_simd Tests ===== */
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
+static void test_gemm_i8_simd(void) {
+    printf("[gemm_i8_simd]\n");
+
+    /* 2×3 × 3×2 = 2×2 (same as scalar test) */
+    int8_t A1[] = {1, 2, 3, 4, 5, 6};
+    uint8_t B1[] = {7, 8, 9, 10, 11, 12};
+    int32_t C1[4] = {0};
+    gemm_i8_simd(A1, B1, C1, 2, 2, 3);
+    TEST_ASSERT_EQ_I32(C1[0], 58,  "simd gemm C[0][0] = 58");
+    TEST_ASSERT_EQ_I32(C1[1], 64,  "simd gemm C[0][1] = 64");
+    TEST_ASSERT_EQ_I32(C1[2], 139, "simd gemm C[1][0] = 139");
+    TEST_ASSERT_EQ_I32(C1[3], 154, "simd gemm C[1][1] = 154");
+
+    /* 1×4 × 4×1 = 1×1 (dot product) */
+    int8_t A2[] = {1, 2, 3, 4};
+    uint8_t B2[] = {5, 6, 7, 8};
+    int32_t C2 = 0;
+    gemm_i8_simd(A2, B2, &C2, 1, 1, 4);
+    TEST_ASSERT_EQ_I32(C2, 70, "simd gemm 1x4 * 4x1 = 70");
+
+    /* Identity-like 2×2 */
+    int8_t A3[] = {1, 0, 0, 1};
+    uint8_t B3[] = {5, 6, 7, 8};
+    int32_t C3[4] = {0};
+    gemm_i8_simd(A3, B3, C3, 2, 2, 2);
+    TEST_ASSERT_EQ_I32(C3[0], 5, "simd gemm identity C[0][0]");
+    TEST_ASSERT_EQ_I32(C3[1], 6, "simd gemm identity C[0][1]");
+    TEST_ASSERT_EQ_I32(C3[2], 7, "simd gemm identity C[1][0]");
+    TEST_ASSERT_EQ_I32(C3[3], 8, "simd gemm identity C[1][1]");
+
+    /* Larger matrix: 4×16 × 16×12 = 4×12 (exercises SIMD path fully)
+       x86_64 AVX2: 12 columns = 1 SIMD iter (8) + scalar cleanup (4)
+       AArch64 NEON: 12 columns = 3 SIMD iters (4+4+4) */
+    int8_t A4[4 * 16];
+    uint8_t B4[16 * 12];
+    int32_t C4[4 * 12];
+    int32_t C4_ref[4 * 12];
+
+    srand(12345);
+    for (int i = 0; i < 4 * 16; i++)
+        A4[i] = (int8_t)(rand() % 256 - 128);
+    for (int i = 0; i < 16 * 12; i++)
+        B4[i] = (uint8_t)(rand() % 256);
+
+    /* Compute reference with scalar gemm_i8 */
+    gemm_i8(A4, B4, C4_ref, 4, 12, 16);
+    gemm_i8_simd(A4, B4, C4, 4, 12, 16);
+
+    int simd_large_ok = 1;
+    for (int i = 0; i < 4 * 12; i++) {
+        if (C4[i] != C4_ref[i]) {
+            simd_large_ok = 0;
+            printf("  FAIL: simd gemm 4x16*16x12 mismatch at [%d]: "
+                   "got %d, expected %d\n", i, C4[i], C4_ref[i]);
+            break;
+        }
+    }
+    tests_run++;
+    if (simd_large_ok) tests_passed++;
+    else tests_failed++;
+
+    /* 8×8 × 8×8 — perfect SIMD alignment for AVX2 */
+    int8_t A5[64];
+    uint8_t B5[64];
+    int32_t C5[64], C5_ref[64];
+    for (int i = 0; i < 64; i++) {
+        A5[i] = (int8_t)(i % 11 - 5);
+        B5[i] = (uint8_t)(i % 13 + 1);
+    }
+    gemm_i8(A5, B5, C5_ref, 8, 8, 8);
+    gemm_i8_simd(A5, B5, C5, 8, 8, 8);
+
+    int simd_8x8_ok = 1;
+    for (int i = 0; i < 64; i++) {
+        if (C5[i] != C5_ref[i]) {
+            simd_8x8_ok = 0;
+            printf("  FAIL: simd gemm 8x8 mismatch at [%d]: "
+                   "got %d, expected %d\n", i, C5[i], C5_ref[i]);
+            break;
+        }
+    }
+    tests_run++;
+    if (simd_8x8_ok) tests_passed++;
+    else tests_failed++;
+
+    /* Negative A values with large unsigned B */
+    int8_t A6[] = {-128, -1, -128, -1};
+    uint8_t B6[] = {255, 255, 255, 255};
+    int32_t C6[4] = {0};
+    int32_t C6_ref[4] = {0};
+    gemm_i8(A6, B6, C6_ref, 2, 2, 2);
+    gemm_i8_simd(A6, B6, C6, 2, 2, 2);
+    TEST_ASSERT_EQ_I32(C6[0], C6_ref[0], "simd gemm neg×large C[0][0]");
+    TEST_ASSERT_EQ_I32(C6[1], C6_ref[1], "simd gemm neg×large C[0][1]");
+    TEST_ASSERT_EQ_I32(C6[2], C6_ref[2], "simd gemm neg×large C[1][0]");
+    TEST_ASSERT_EQ_I32(C6[3], C6_ref[3], "simd gemm neg×large C[1][1]");
+}
+#endif
+
 int main(void) {
     printf("=== ML Primitives Tests ===\n\n");
 
     test_dot_i8();
     test_relu_i8();
     test_gemm_i8();
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
+    test_gemm_i8_simd();
+#endif
 
     printf("\n=== Results: %d/%d passed", tests_passed, tests_run);
     if (tests_failed > 0)

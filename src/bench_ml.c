@@ -146,6 +146,25 @@ int main(void) {
     print_result(&r);
     printf("\n");
 
+    /* ===== gemm_i8_simd ===== */
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
+    printf("▸ GEMM INT8 SIMD (%dx%d)\n", MAT_DIM, MAT_DIM);
+    print_separator();
+
+    for (int i = 0; i < 10; i++)
+        gemm_i8_simd(mA, mB, mC, MAT_DIM, MAT_DIM, MAT_DIM);
+
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (int i = 0; i < 100; i++)
+        gemm_i8_simd(mA, mB, mC, MAT_DIM, MAT_DIM, MAT_DIM);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    r.name = "ASM (SIMD)";
+    r.ns_per_iter = time_ns(&start, &end) / 100;
+    r.ops_per_sec = (double)(2UL * MAT_DIM * MAT_DIM * MAT_DIM) / r.ns_per_iter * 1000.0;
+    print_result(&r);
+    printf("\n");
+#endif
+
     /* ===== relu_i8 ===== */
     printf("▸ ReLU INT8 (%d elements)\n", VEC_SIZE);
     print_separator();
