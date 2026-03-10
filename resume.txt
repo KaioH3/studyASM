@@ -1,0 +1,284 @@
+================================================================================
+                    STUDYASM — RESUMO COMPLETO DO PROJETO
+================================================================================
+
+Projeto: studyASM
+Descrição: Toolkit de assembly multi-arquitetura — cada algoritmo escrito
+           nativamente em x86_64 (Intel/AMD), AArch64 (ARM) e RISC-V 64.
+Período: ~4 dias (sexta a segunda)
+Status: Pronto para commit inicial e publicação no GitHub.
+
+================================================================================
+                              NÚMEROS GERAIS
+================================================================================
+
+  - 7.388 linhas de código total
+  - 44 arquivos assembly
+  - 10 módulos
+  - 3 arquiteturas (x86_64, AArch64, RISC-V 64)
+  - 528 testes passando (176 por arquitetura)
+  - 16 comandos CLI funcionais
+  - 5 headers C de API pública
+  - 3 benchmarks
+  - 9 variantes SIMD
+
+================================================================================
+                         MÓDULOS IMPLEMENTADOS
+================================================================================
+
+1. AES-128 (Criptografia)
+   - Key expansion, encrypt/decrypt de blocos de 16 bytes
+   - x86_64: usa AES-NI (instruções de hardware Intel)
+   - AArch64: usa ARMv8 Crypto Extensions
+   - RISC-V: implementação em software (fallback)
+   - Testado contra vetores oficiais NIST
+
+2. SHA-256 (Hash Criptográfico)
+   - Transformação de bloco de 64 bytes
+   - x86_64: usa SHA-NI (instruções de hardware Intel)
+   - AArch64: usa ARMv8 SHA2
+   - RISC-V: implementação em software
+   - Testado contra vetores NIST
+
+3. ML / AI Inference Primitives
+   - dot_i8: Dot product INT8×UINT8 → INT32 (base de redes neurais quantizadas)
+   - gemm_i8: Multiplicação de matrizes INT8 (GEMM — operação mais pesada de inference)
+   - relu_i8: Função de ativação ReLU em INT8 (max(0, x) por byte)
+   - São as mesmas operações usadas internamente por llama.cpp e ggml
+
+4. Constant-Time Crypto (6 primitivas)
+   - ct_select_u64: select condicional sem branch
+   - ct_is_zero: teste de zero sem branch
+   - ct_eq: comparação de buffers sem early exit
+   - ct_select_buf: seleção de buffer sem branch
+   - ct_lookup: lookup em tabela sem leak de cache timing
+   - ct_is_negative: teste de sinal sem branch
+   - Proteção contra timing attacks
+
+5. CPU Feature Detection
+   - x86_64: queries via CPUID
+   - AArch64: queries via MRS
+   - Detecta: SSE4.2, AVX2, AES-NI, SHA-NI, AVX-VNNI
+   - Permite auto-dispatch: hardware se disponível, software se não
+
+6. FNV-1a Hash
+   - Hash 64-bit não-criptográfico
+   - 3 implementações nativas
+
+7. Hex Encode/Decode
+   - Scalar: 3 implementações (uma por arch)
+   - SIMD: SSE2/SSSE3 (x86_64), NEON (AArch64)
+   - AVX2: 256-bit (x86_64 only) — ~15 GB/s
+
+8. Base64 Encode/Decode
+   - RFC 4648 compliant
+   - 3 implementações nativas
+
+9. CRC-32 (IEEE 802.3)
+   - Scalar: 3 implementações
+   - SIMD: SSE4.2 (x86_64), NEON/CRC (AArch64)
+
+10. XOR Cipher
+    - Cifra XOR in-place
+    - Scalar: 3 implementações
+    - SIMD: SSE2 (x86_64), NEON (AArch64)
+    - AVX2: 256-bit (x86_64 only)
+
+================================================================================
+                        OTIMIZAÇÕES SIMD USADAS
+================================================================================
+
+  x86_64:
+    - SSE2 (128-bit): XOR cipher, hex encode
+    - SSSE3 (128-bit): hex encode com pshufb
+    - SSE4.2 (128-bit): CRC-32 com instrução CRC32
+    - AVX2 (256-bit): hex encode (~15 GB/s), XOR cipher
+
+  AArch64:
+    - NEON (128-bit): hex encode, XOR cipher, CRC-32
+    - ARMv8 Crypto: AES-128
+    - ARMv8 SHA2: SHA-256
+
+  RISC-V 64:
+    - RV64I base apenas (sem extensões SIMD otimizadas)
+
+================================================================================
+                    INVENTÁRIO DE ARQUIVOS ASSEMBLY (44)
+================================================================================
+
+  x86_64 (18 arquivos, NASM Intel syntax):
+    src/aes/aes_x86_64.asm
+    src/base64/base64_x86_64.asm
+    src/crc32/crc32_x86_64.asm
+    src/crc32/crc32_x86_64_simd.asm
+    src/ct/ct_x86_64.asm
+    src/fnv1a/fnv1a_x86_64.asm
+    src/hex/hex_x86_64.asm
+    src/hex/hex_x86_64_simd.asm
+    src/hex/hex_x86_64_avx2.asm
+    src/cpudetect/cpudetect_x86_64.asm
+    src/sha256/sha256_x86_64.asm
+    src/xor_cipher/xor_cipher_x86_64.asm
+    src/xor_cipher/xor_cipher_x86_64_simd.asm
+    src/xor_cipher/xor_cipher_x86_64_avx2.asm
+    src/ml/dot_x86_64.asm
+    src/ml/gemm_x86_64.asm
+    src/ml/relu_x86_64.asm
+
+  AArch64 (15 arquivos, GAS syntax):
+    src/aes/aes_aarch64.s
+    src/base64/base64_aarch64.s
+    src/crc32/crc32_aarch64.s
+    src/crc32/crc32_aarch64_simd.s
+    src/ct/ct_aarch64.s
+    src/fnv1a/fnv1a_aarch64.s
+    src/hex/hex_aarch64.s
+    src/hex/hex_aarch64_simd.s
+    src/cpudetect/cpudetect_aarch64.s
+    src/sha256/sha256_aarch64.s
+    src/xor_cipher/xor_cipher_aarch64.s
+    src/xor_cipher/xor_cipher_aarch64_simd.s
+    src/ml/dot_aarch64.s
+    src/ml/gemm_aarch64.s
+    src/ml/relu_aarch64.s
+
+  RISC-V 64 (12 arquivos, GAS syntax):
+    src/aes/aes_rv64.s
+    src/base64/base64_rv64.s
+    src/crc32/crc32_rv64.s
+    src/ct/ct_rv64.s
+    src/fnv1a/fnv1a_rv64.s
+    src/hex/hex_rv64.s
+    src/cpudetect/cpudetect_rv64.s
+    src/sha256/sha256_rv64.s
+    src/xor_cipher/xor_cipher_rv64.s
+    src/ml/dot_rv64.s
+    src/ml/gemm_rv64.s
+    src/ml/relu_rv64.s
+
+  Nota: x86_64 tem mais arquivos por ter variantes SIMD e AVX2 separadas.
+
+================================================================================
+                          ARQUIVOS C (9 total)
+================================================================================
+
+  Source:
+    src/main.c        — CLI entry point (16 comandos)
+    src/bench.c       — Benchmarks scalar vs SIMD vs AVX2
+    src/bench_ct.c    — Análise de timing para constant-time
+    src/bench_ml.c    — Benchmarks de primitivas ML
+
+  Testes:
+    tests/test_runner.c     — Testes de FNV-1a, XOR, Hex, Base64, CRC-32
+    tests/test_crypto_hw.c  — Testes de AES e SHA-256 (vetores NIST)
+    tests/test_ct.c         — Testes de constant-time + análise de timing
+    tests/test_ml.c         — Testes de dot product, GEMM, ReLU
+    tests/test_cpudetect.c  — Testes de CPU feature detection
+
+================================================================================
+                          HEADERS (5 total)
+================================================================================
+
+  include/toolkit.h    — fnv1a_hash, xor_cipher, hex_encode/decode,
+                         base64_encode/decode, crc32_hash, variantes SIMD/AVX2
+  include/crypto_hw.h  — aes_expand_key, aes_encrypt_block,
+                         aes_decrypt_block, sha256_block
+  include/ct.h         — ct_select_u64, ct_is_zero, ct_eq, ct_select_buf,
+                         ct_lookup, ct_is_negative
+  include/ml.h         — dot_i8, gemm_i8, relu_i8
+  include/cpudetect.h  — cpu_has_sse42, cpu_has_avx2, cpu_has_aesni,
+                         cpu_has_sha, cpu_has_vnni, cpu_print_features
+
+================================================================================
+                      BUILD SYSTEM (Makefile)
+================================================================================
+
+  Targets:
+    make                 — Build para arquitetura host
+    make ARCH=aarch64    — Cross-compile para ARM64
+    make ARCH=rv64       — Cross-compile para RISC-V 64
+    make test            — Roda todos os testes (QEMU se cross)
+    make test-all        — Testa TODAS as 3 arquiteturas
+    make bench           — Benchmarks scalar + SIMD
+    make bench-ct        — Análise de timing constant-time
+    make bench-ml        — Benchmarks ML
+    make clean           — Remove artefatos
+
+  Toolchains:
+    x86_64:  gcc + nasm (nativo)
+    AArch64: aarch64-linux-gnu-gcc + as, link estático, QEMU user
+    RISC-V:  riscv64-linux-gnu-gcc + as, link estático, QEMU user
+
+  Features do build:
+    - Auto-detect da arquitetura host
+    - Auto-discovery de diretórios de algoritmos
+    - Compilação separada de scalar, SIMD e AVX2
+    - Debug symbols habilitados
+    - Link estático para cross-compilation
+
+================================================================================
+                        OUTROS ARQUIVOS
+================================================================================
+
+  docs/assembly-guide.md   — Tutorial de assembly em português (52KB, 1000+ linhas)
+                              Cobre: registradores, ISAs, pitfalls, SIMD, NEON,
+                              AVX2, debugging, calling conventions, crypto
+                              instructions, ML em assembly
+  examples/demo.c          — Exemplo completo usando a API
+  scripts/setup_toolchains.sh — Script para instalar toolchains de cross-compile
+  doresASM.txt             — Notas de pesquisa sobre dores reais de assembly
+  .gitignore               — Ignora build/ e arquivos objeto
+  README.md                — Documentação do projeto para GitHub
+
+================================================================================
+                    ESTRUTURA DE DIRETÓRIOS
+================================================================================
+
+  studyASM/
+  ├── src/
+  │   ├── aes/            (3 arquivos)
+  │   ├── sha256/         (3 arquivos)
+  │   ├── ml/             (9 arquivos: dot, gemm, relu × 3 archs)
+  │   ├── ct/             (3 arquivos)
+  │   ├── cpudetect/      (3 arquivos)
+  │   ├── fnv1a/          (3 arquivos)
+  │   ├── hex/            (6 arquivos: scalar + SIMD + AVX2)
+  │   ├── base64/         (3 arquivos)
+  │   ├── crc32/          (5 arquivos: scalar + SIMD)
+  │   ├── xor_cipher/     (6 arquivos: scalar + SIMD + AVX2)
+  │   ├── main.c
+  │   ├── bench.c
+  │   ├── bench_ct.c
+  │   └── bench_ml.c
+  ├── include/            (5 headers)
+  ├── tests/              (5 arquivos de teste)
+  ├── examples/           (1 demo)
+  ├── docs/               (1 guia)
+  ├── scripts/            (1 script)
+  ├── build/              (artefatos compilados)
+  ├── Makefile
+  ├── README.md
+  ├── doresASM.txt
+  └── .gitignore
+
+================================================================================
+                    STATUS E PRÓXIMOS PASSOS
+================================================================================
+
+  Feito:
+    ✓ Todos os 10 módulos implementados nas 3 arquiteturas
+    ✓ 528 testes passando (176 × 3)
+    ✓ 3 benchmarks funcionais
+    ✓ CLI com 16 comandos
+    ✓ Build system com cross-compilation
+    ✓ Documentação (README.md + assembly-guide.md)
+    ✓ Exemplo de uso (demo.c)
+
+  Pendente (para publicação):
+    □ Commit inicial no git
+    □ Criar repositório público no GitHub e push
+    □ Screenshot do `make test-all` (prova visual dos 528 testes)
+    □ Screenshot do `./toolkit cpu-info` (features do CPU)
+    □ Publicar post no LinkedIn com link do repo
+
+================================================================================

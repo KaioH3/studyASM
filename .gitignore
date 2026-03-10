@@ -1,0 +1,7 @@
+build/
+*.o
+*.d
+
+# AI tool files
+.claude/
+.cursor/

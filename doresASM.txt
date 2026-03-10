@@ -1,0 +1,275 @@
+● 40/40 nas 3 arquiteturas! x86_64, AArch64, e RISC-V 64 — tudo passando via QEMU.
+
+  Agora vamos ao que você realmente quer saber.                                                                                         
+   
+  ---                                                                                                                                   
+  O que resolve uma dor real com assembly?                                                                                            
+                                         
+  Vou ser honesto: poucos projetos de assembly resolvem "dores" que as pessoas sentem no dia a dia. Assembly é nicho. Mas tem 3 áreas
+  onde assembly é insubstituível e onde a comunidade realmente precisa de contribuições:
+
+  1. Constant-time crypto primitives (a dor mais real)
+
+  O problema: bibliotecas em C/Rust podem vazar informação via timing side-channels. O compilador pode otimizar if (secret) em branch
+  prediction que vaza dados. Em assembly você tem controle total sobre o timing.
+
+  A dor: desenvolvedores de segurança precisam verificar se implementações são realmente constant-time, e poucos sabem escrever isso.
+
+  O projeto: Uma biblioteca de primitivas constant-time (comparação de strings, lookup de tabela, seleção condicional) com prova de que
+  são timing-safe, documentação de por quê cada instrução foi escolhida, e um teste que mede variância de tempo.
+
+  2. SIMD para formatos de dados (performance real)
+
+  O problema: parsear JSON, CSV, UTF-8 validation — tudo isso é 5-10x mais rápido com SIMD (SSE/AVX/NEON). Projetos como simdjson
+  provaram isso.
+
+  A dor: poucos tutoriais ensinam SIMD de forma prática com exemplos reais.
+
+  3. Bootloader/bare-metal educativo (a mais popular)
+
+  A dor: milhares de pessoas querem aprender OS dev e bare-metal, mas os tutoriais existentes são incompletos ou desatualizados.
+
+  ---
+  Quer que eu evolua este toolkit para a direção 1 (constant-time crypto) ou prefere começar um projeto novo focado em uma dessas áreas?
+   A opção 1 seria a mais natural — adicionamos primitivas constant-time ao toolkit que já temos funcionando nas 3 arquiteturas.
+
+❯ Procure mais dores reais e escalaveis que posso sanar com assembly por favor                                                          
+                                                                               
+● Agent(Research real-world assembly pain points)                                                                                       
+  ⎿                                          
+  ⎿  Interrupted · What should Claude do instead?                                                                                       
+                                             
+❯ retome                                                                                                                                
+                                                                                                                                        
+● Web Search("assembly language real world pain points gaps needed 2025 2026 open source")                                              
+  ⎿  Did 2 searches in 14s                                                                                                              
+                                                                                                                                        
+● Web Search("RISC-V assembly ecosystem gaps missing libraries 2025")                                                                   
+  ⎿  Did 1 search in 8s                                                                                                                 
+                                                                                                                                      
+● Web Search("SIMD assembly optimization missing tools libraries needed 2025")                                                          
+  ⎿  Did 1 search in 9s                                                                                                               
+                                                                                                                                        
+❯ Procure mais dores reais e escalaveis que posso sanar com assembly por favor                                                          
+                                                                                                                                        
+● Web Search("constant time cryptography assembly implementation needed side channel 2025")                                             
+  ⎿  Did 1 search in 7s                                                                                                                 
+                                                                                                                                        
+● Web Search("TinyML assembly optimization microcontroller edge AI hand-optimized 2025")                                                
+  ⎿  Did 1 search in 8s                                                                                                                 
+                                                                                                                                        
+● Web Search("WebAssembly performance bottleneck assembly optimization needed 2025 2026")                                               
+  ⎿  Did 1 search in 8s                                                                                                                 
+                                             
+● Web Search(""hand optimized assembly" needed missing github stars popular project cryptography SIMD 2024 2025")                       
+  ⎿  Did 3 searches in 14s                                                                                                              
+                                                                                                                                        
+● Web Search("RISC-V cryptographic extension assembly implementation missing open source")                                              
+  ⎿  Did 1 search in 7s                                                                                                                 
+                                             
+● Aqui está o resultado da pesquisa. Vou te dar as dores reais e escaláveis, ranqueadas por impacto.                                    
+                                                                                                                                        
+  ---                                                                                                                                   
+  Dores Reais que Assembly Pode Resolver                                                                                                
+                                                                                                                                        
+  1. Crypto Pós-Quântica em RISC-V — Ninguém Fez Ainda
+                                                                                                                                        
+  A dor: O NIST padronizou ML-KEM e ML-DSA (Kyber/Dilithium) em 2024, mas as implementações otimizadas em assembly para RISC-V
+  simplesmente não existem. ARM e x86 já têm, RISC-V não. Com chips RISC-V chegando em servidores e IoT, é uma lacuna crítica.
+
+  Quem sofre: Toda a indústria de semicondutores RISC-V (SiFive, StarFive, Alibaba T-Head), projetos IoT e embedded.
+
+  Por que assembly: Esses algoritmos dependem de NTT (Number Theoretic Transform) que é 10-50x mais rápido em assembly otimizado vs C
+  genérico. As extensões Zvk (vector crypto) do RISC-V foram ratificadas em 2023 mas quase ninguém fez implementações otimizadas em
+  assembly ainda.
+
+  Viabilidade: Média-alta. O repositório oficial riscv-crypto convida contribuidores ativamente.
+
+  ---
+  2. Constant-Time Primitivas — O Compilador é Seu Inimigo
+
+  A dor: O Clang/GCC quebra código constant-time. Um ataque chamado "Clangover" demonstrou que o compilador transforma código C
+  constant-time em código com branches dependentes de segredo, permitindo extrair chaves ML-KEM em ~10 minutos. A Trail of Bits está 
+  tentando resolver isso no LLVM mas ainda não está pronto (LLVM 22+).
+
+  Quem sofre: Toda biblioteca de criptografia (OpenSSL, libsodium, BoringSSL), qualquer aplicação que lida com dados sensíveis.
+
+  Por que assembly: É a única forma 100% garantida de que o compilador não vai "otimizar" sua segurança. A Intel recomenda 
+  explicitamente assembly para isso.
+
+  Viabilidade: Alta. Uma lib pequena de primitivas (cmov, constant-time compare, constant-time select, constant-time lookup) para x86_64
+   + ARM64 + RISC-V seria muito útil.
+
+  ---
+  3. TinyML — Kernels de Inferência para Microcontroladores
+
+  A dor: Rodar redes neurais em microcontroladores (Cortex-M4, RISC-V com 256KB RAM) requer kernels de álgebra linear (matmul, conv2d)
+  escritos em assembly. O TensorFlow Lite Micro tem alguns, mas são limitados e não cobrem RISC-V.
+
+  Quem sofre: Indústria IoT inteira — manutenção preditiva, detecção de anomalias, keyword spotting. Um case study mostra 78% de redução
+   em downtime usando TinyML em motores industriais.
+
+  Por que assembly: Com 200MHz e 256KB, cada ciclo conta. Compiladores não conseguem otimizar matmul para DSP extensions (Helium/MVE no
+  ARM, P-extension no RISC-V).
+
+  Viabilidade: Média. Requer hardware ou emulador para testar.
+
+  ---
+  4. SIMD Portável — Bridge Entre Arquiteturas
+
+  A dor: Código SIMD escrito em SSE/AVX não roda em ARM NEON e vice-versa. O projeto SIMDe tenta traduzir intrinsics mas é lento e
+  incompleto. O Google Highway é C++, não assembly puro.
+
+  Quem sofre: Qualquer projeto que precisa performance em x86 E ARM (que é quase todo mundo agora com Apple Silicon + servidores ARM da
+  AWS Graviton).
+
+  Por que assembly: Cada arquitetura tem instruções únicas (x86 pshufb, ARM tbl, RISC-V vrgather) que precisam de implementações nativas
+   para máxima performance.
+
+  Viabilidade: Alta. O toolkit que já temos é exatamente a estrutura certa para isso.
+
+  ---
+  5. WebAssembly Hot-Paths — Otimização de Gargalos
+
+  A dor: WebAssembly executa a 50-80% da velocidade nativa. Para tarefas CPU-bound (codecs de áudio/vídeo, crypto no browser,
+  compressão), essa diferença importa. WASM SIMD foi adicionado mas poucos sabem usar.
+
+  Quem sofre: Aplicações web que processam dados (editores de vídeo/foto online, jogos, ferramentas de segurança no browser).
+
+  Viabilidade: Alta. Wasm tem só ~200 instruções, é um "assembly simples".
+
+  ---
+  Minha Recomendação: Combine 2 + 4
+
+  Pega o toolkit que já temos (que já funciona em 3 archs) e evolui ele para:
+
+  "Constant-time crypto primitives portáveis — x86_64, ARM64, RISC-V"
+
+  Isso resolve a dor #2 (compiladores quebram segurança) usando a estrutura da dor #4 (multi-arch), e tem potencial de ser adotado por
+  projetos reais de crypto.
+
+  Quer seguir por esse caminho?
+
+  Sources:
+  - Trail of Bits — Constant-time LLVM
+  - Intel — Mitigate Timing Side Channels
+  - BearSSL — Constant-Time Crypto
+  - Side-channel safe conditional moves (2025 paper)
+  - RISC-V Crypto Extensions
+  - Optimization Countermeasures — mcyoung
+  - TinyML Edge AI 2025
+  - SIMDe — SIMD Everywhere
+  - Google Highway
+  - RISC-V Ecosystem Gaps
+  - WebAssembly + SIMD 2025
+
+✻ Baked for 1m 37s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+● Boa pergunta. Vou ser honesto.
+
+  Constant-time primitives já existem — mas espalhadas e incompletas:                                                                   
+   
+  - libsodium tem sodium_memcmp, sodium_is_zero — mas só em C, e o compilador pode quebrar                                              
+  - BoringSSL/OpenSSL tem CRYPTO_memcmp — mas é C com volatile, não assembly puro                                                     
+  - BearSSL documenta os princípios, mas a implementação é C
+  - s2n-bignum (Amazon) tem assembly verificado — mas só x86_64 e ARM64, focado em bignum, não primitivas genéricas
+
+  O que NÃO existe:
+  - Uma lib com as 6 primitivas básicas em assembly puro para 3 architecturas (incluindo RISC-V)
+  - Com teste de timing que prova que é constant-time
+  - Comparando lado a lado as instruções de cada CPU
+  - De forma didática e reutilizável
+
+  A maioria das implementações confia no compilador C com truques (volatile, barriers). O paper de 2025 "Side-channel safe conditional 
+  moves and swaps" mostra que isso não funciona — o compilador continua quebrando.
+
+  SIMD portável multi-arch também existe parcialmente:
+  - SIMDe traduz intrinsics x86→ARM, mas é C, não assembly nativo otimizado
+  - Google Highway é C++ com dispatch runtime
+  - Ninguém tem assembly nativo lado a lado mostrando SSE2 vs NEON vs escalar RISC-V
+
+  Então: as peças existem separadas, mas o pacote completo não existe. É isso que torna o projeto interessante — não inventar algo novo,
+   mas unificar o que está fragmentado, com assembly puro verificável, em 3 arquiteturas.
+
+  Quer que eu continue com o plano e comece a implementar?
+
+❯ o que o toolkit faz exatamente?                                                                                                       
+                                  
+● O toolkit é uma caixa de ferramentas de funções criptográficas/encoding escritas em assembly puro para 3 CPUs diferentes.             
+                                                                                                                                      
+  O que ele faz hoje                                                                                                                    
+                                                                                                                                        
+  Você chama uma função de C (ou da linha de comando) e ela executa código assembly nativo:                                             
+                                                                                                                                      
+  ./toolkit fnv1a "hello"          # → hash 0xa430d84680aabd0b
+  ./toolkit crc32 "123456789"      # → checksum 0xcbf43926
+  ./toolkit hex-encode "Hello"     # → 48656c6c6f
+  ./toolkit base64-encode "foo"    # → Zm9v
+  ./toolkit xor "segredo" "chave"  # → cifra XOR (output em hex)
+
+  As 5 funções implementadas
+
+  ┌──────────────────────┬───────────────────────────────────────────────────┐
+  │        Função        │                   Pra que serve                   │
+  ├──────────────────────┼───────────────────────────────────────────────────┤
+  │ FNV-1a hash          │ Gerar hash rápido de dados (usado em hash tables) │
+  ├──────────────────────┼───────────────────────────────────────────────────┤
+  │ XOR cipher           │ Criptografia simétrica simples (encrypt/decrypt)  │
+  ├──────────────────────┼───────────────────────────────────────────────────┤
+  │ Hex encode/decode    │ Converter bytes ↔ texto hexadecimal               │
+  ├──────────────────────┼───────────────────────────────────────────────────┤
+  │ Base64 encode/decode │ Converter bytes ↔ base64 (RFC 4648)               │
+  ├──────────────────────┼───────────────────────────────────────────────────┤
+  │ CRC-32               │ Checksum para verificar integridade de dados      │
+  └──────────────────────┴───────────────────────────────────────────────────┘
+
+  O diferencial
+
+  Cada função tem 3 implementações em assembly puro, uma por CPU:
+
+  fnv1a_x86_64.asm   → Intel/AMD (NASM, usa imul)
+  fnv1a_aarch64.s    → Apple M1/M2, Raspberry Pi (GAS, usa mul)
+  fnv1a_rv64.s       → RISC-V (GAS, usa mul)
+
+  Todas chamáveis pela mesma interface C (toolkit.h), compiláveis com make, testáveis com make test-all (usa QEMU para as archs que não
+  são a nativa).
+
+  Status atual
+
+  - 40/40 testes passando nas 3 arquiteturas
+  - Benchmark comparando ASM vs C compilado
+  - Zero warnings, build limpo
+
+  O que ele NÃO é
+
+  - Não é uma linguagem nova
+  - Não é um framework
+  - Não substitui OpenSSL/libsodium para uso real (ainda)
+
+  É uma biblioteca de referência — código assembly limpo, testado, multi-arch, que pode ser estudado, reutilizado, ou evoluído para algo
+   mais sério (como as constant-time primitives que planejamos).
