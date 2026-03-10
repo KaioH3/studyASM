@@ -13,13 +13,11 @@ relu_i8:
     beqz    a1, .Ldone
 
 .Lloop:
-    lb      t0, 0(a0)              # load signed byte
-    bge     t0, zero, .Lpositive   # skip if >= 0
-    sb      zero, 0(a0)            # store 0
-    j       .Lnext
-.Lpositive:
-    # already positive, no change needed
-.Lnext:
+    lb      t0, 0(a0)              # load signed byte (sign-extended to 64-bit)
+    srai    t1, t0, 63             # all-1s if negative, all-0s if positive
+    not     t1, t1                 # all-0s if negative, all-1s if positive
+    and     t0, t0, t1             # 0 if negative, original value if positive
+    sb      t0, 0(a0)
     addi    a0, a0, 1
     addi    a1, a1, -1
     bnez    a1, .Lloop

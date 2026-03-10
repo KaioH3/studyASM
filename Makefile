@@ -159,7 +159,7 @@ $(TEST_CRYPTO_BIN): $(TEST_CRYPTO_OBJ) $(ALL_ASM_OBJS)
 # Link ML test binary
 $(TEST_ML_BIN): $(TEST_ML_OBJ) $(ALL_ASM_OBJS)
 	@mkdir -p $(dir $@)
-	$(LD) $(CFLAGS) $(LDFLAGS) -o $@ $^
+	$(LD) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lm
 
 # Link cpudetect test binary
 $(TEST_CPUDETECT_BIN): $(TEST_CPUDETECT_OBJ) $(ALL_ASM_OBJS)
@@ -198,7 +198,7 @@ $(BENCH_CT_BIN): $(BENCH_CT_OBJ) $(ALL_ASM_OBJS)
 # Link ML benchmark binary
 $(BENCH_ML_BIN): $(BENCH_ML_OBJ) $(ALL_ASM_OBJS)
 	@mkdir -p $(dir $@)
-	$(LD) $(CFLAGS) $(LDFLAGS) -o $@ $^
+	$(LD) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lm
 
 # Run all tests
 test: $(TEST_BIN) $(TEST_CT_BIN) $(TEST_CRYPTO_BIN) $(TEST_ML_BIN) $(TEST_CPUDETECT_BIN)
