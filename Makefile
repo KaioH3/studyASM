@@ -1,15 +1,16 @@
 # Crypto/Hash Multi-CPU Assembly Toolkit
 # Usage:
-#   make              — build for host architecture
-#   make ARCH=aarch64 — cross-compile for ARM64
-#   make ARCH=rv64    — cross-compile for RISC-V 64
-#   make test         — run tests (QEMU if cross)
-#   make test-all     — test all architectures
-#   make bench        — run benchmarks (scalar + SIMD)
-#   make bench-ct     — run constant-time benchmarks + timing analysis
-#   make bench-ml     — run ML primitives benchmarks
-#   make test-ct      — run constant-time primitives tests
-#   make clean        — remove build artifacts
+#   make                — build for host architecture
+#   make ARCH=aarch64   — cross-compile for ARM64
+#   make ARCH=rv64      — cross-compile for RISC-V 64
+#   make test           — run tests (QEMU if cross)
+#   make test-all       — test all architectures
+#   make test-summary   — test all architectures, print totals per arch
+#   make bench          — run benchmarks (scalar + SIMD)
+#   make bench-ct       — run constant-time benchmarks + timing analysis
+#   make bench-ml       — run ML primitives benchmarks
+#   make test-ct        — run constant-time primitives tests
+#   make clean          — remove build artifacts
 
 # Auto-detect host architecture
 HOST_ARCH := $(shell uname -m)
@@ -132,7 +133,7 @@ DEMO_SRC    := examples/demo.c
 DEMO_OBJ    := $(BUILDDIR)/demo.o
 DEMO_BIN    := $(BUILDDIR)/demo
 
-.PHONY: all test test-ct test-all bench bench-ct bench-ml demo clean
+.PHONY: all test test-ct test-all test-summary bench bench-ct bench-ml demo clean
 
 all: $(TOOLKIT_BIN)
 
@@ -232,6 +233,27 @@ test-all:
 	$(MAKE) test ARCH=aarch64
 	@echo "=== Testing rv64 ==="
 	$(MAKE) test ARCH=rv64
+
+# Test all architectures and print a clean per-arch summary
+test-summary:
+	@echo ""
+	@echo "  studyASM · test summary"
+	@echo "  ──────────────────────────────────────────────────"
+	@grand_pass=0; grand_total=0; \
+	for arch in x86_64 aarch64 rv64; do \
+		out=$$($(MAKE) test ARCH=$$arch 2>/dev/null); \
+		p=$$(echo "$$out" | awk '/Results:/ {split($$3,a,"/"); pass+=a[1]} END {print pass+0}'); \
+		t=$$(echo "$$out" | awk '/Results:/ {split($$3,a,"/"); tot+=a[2]}  END {print tot+0}'); \
+		if [ "$$arch" = "x86_64"  ]; then note="(native)          "; fi; \
+		if [ "$$arch" = "aarch64" ]; then note="(via qemu-aarch64)"; fi; \
+		if [ "$$arch" = "rv64"    ]; then note="(via qemu-riscv64)"; fi; \
+		printf "  %-10s  %3d/%-3d passed  %s\n" "$$arch" "$$p" "$$t" "$$note"; \
+		grand_pass=$$((grand_pass + p)); \
+		grand_total=$$((grand_total + t)); \
+	done; \
+	echo "  ──────────────────────────────────────────────────"; \
+	printf "  %-10s  %3d/%-3d passed\n" "TOTAL" "$$grand_pass" "$$grand_total"
+	@echo ""
 
 clean:
 	rm -rf build/
