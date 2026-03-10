@@ -78,11 +78,15 @@ layernorm_f32:
     ucvtf   s1, x23
     fdiv    s0, s0, s1              // var
 
-    // inv_std = 1 / sqrt(var + eps)
-    fadd    s0, s0, s16
-    fsqrt   s0, s0
-    fmov    s1, #1.0
-    fdiv    s0, s1, s0
+    // inv_std = 1 / sqrt(var + eps) — frsqrte + 2x NR
+    fadd    s0, s0, s16               // x = var + eps
+    frsqrte s1, s0                    // ~8-bit 1/sqrt(x)
+    fmul    s2, s1, s1                // e²
+    frsqrts s2, s0, s2                // (3 - x*e²)/2
+    fmul    s1, s1, s2                // iter 1 (~16-bit)
+    fmul    s2, s1, s1                // e²
+    frsqrts s2, s0, s2
+    fmul    s0, s1, s2                // iter 2 (~23-bit rsqrt)
     dup     v29.4s, v0.s[0]         // broadcast inv_std
 
     // ===== Pass 3: Normalize, scale, shift =====

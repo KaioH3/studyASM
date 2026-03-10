@@ -5,3 +5,4 @@ build/
 # AI tool files
 .claude/
 .cursor/
+resumo.txt

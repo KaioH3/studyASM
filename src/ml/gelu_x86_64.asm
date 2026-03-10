@@ -25,6 +25,7 @@ ONE:       times 8 dd 1.0
 CLAMP_HI:  times 8 dd 88.0
 CLAMP_LO:  times 8 dd -88.0
 BIAS:      times 8 dd 127
+TWO:       times 8 dd 2.0
 GELU_COEFF: times 8 dd 1.5957691216    ; 2*sqrt(2/pi)
 GELU_CUBIC: times 8 dd 0.044715        ; cubic coefficient
 
@@ -40,9 +41,8 @@ gelu_f32:
 
     ; Compute arg = COEFF * (x + 0.044715 * x³)
     vmulps  ymm0, ymm6, ymm6               ; x²
-    vmulps  ymm0, ymm0, ymm6               ; x³
-    vmulps  ymm0, ymm0, [rel GELU_CUBIC]   ; 0.044715 * x³
-    vaddps  ymm0, ymm0, ymm6               ; x + 0.044715*x³
+    vmulps  ymm0, ymm0, [rel GELU_CUBIC]   ; 0.044715 * x²
+    vfmadd132ps ymm0, ymm6, ymm6           ; 0.044715*x²*x + x = x + 0.044715*x³
     vmulps  ymm0, ymm0, [rel GELU_COEFF]   ; arg = COEFF * (...)
 
     ; sigmoid(-arg): z = -arg
@@ -57,18 +57,13 @@ gelu_f32:
     vmulps  ymm2, ymm1, [rel LN2]
     vsubps  ymm0, ymm0, ymm2
 
-    ; Horner exp(r)
+    ; Horner exp(r) — FMA3
     vmovaps ymm3, [rel C5]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C4]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C3]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C2]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel C4]
+    vfmadd213ps ymm3, ymm0, [rel C3]
+    vfmadd213ps ymm3, ymm0, [rel C2]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
 
     ; 2^n
     vcvtps2dq ymm4, ymm1
@@ -76,9 +71,13 @@ gelu_f32:
     vpslld  ymm4, ymm4, 23
     vmulps  ymm3, ymm3, ymm4               ; exp(-arg)
 
-    ; gelu = x * sigmoid(arg) = x / (1 + exp(-arg))
-    vaddps  ymm3, ymm3, [rel ONE]
-    vdivps  ymm5, ymm6, ymm3
+    ; gelu = x * sigmoid(arg) = x / (1 + exp(-arg)) — reciprocal + NR
+    vaddps  ymm3, ymm3, [rel ONE]         ; denom
+    vrcpps  ymm5, ymm3
+    vmovaps ymm7, [rel TWO]
+    vfnmadd231ps ymm7, ymm3, ymm5          ; 2 - d*y
+    vmulps  ymm5, ymm5, ymm7              ; NR refined 1/denom
+    vmulps  ymm5, ymm6, ymm5              ; x * 1/denom
 
     vmovups [rdi], ymm5
     add     rdi, 32
@@ -93,10 +92,9 @@ gelu_f32:
 .scalar:
     vmovss  xmm6, [rdi]                    ; save x
     ; arg = COEFF * (x + 0.044715*x³)
-    vmulss  xmm0, xmm6, xmm6
-    vmulss  xmm0, xmm0, xmm6
-    vmulss  xmm0, xmm0, [rel GELU_CUBIC]
-    vaddss  xmm0, xmm0, xmm6
+    vmulss  xmm0, xmm6, xmm6             ; x²
+    vmulss  xmm0, xmm0, [rel GELU_CUBIC] ; 0.044715*x²
+    vfmadd132ss xmm0, xmm6, xmm6         ; 0.044715*x²*x + x
     vmulss  xmm0, xmm0, [rel GELU_COEFF]
     ; z = -arg
     vxorps  xmm7, xmm7, xmm7
@@ -108,23 +106,22 @@ gelu_f32:
     vmulss  xmm2, xmm1, [rel LN2]
     vsubss  xmm0, xmm0, xmm2
     vmovss  xmm3, [rel C5]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C4]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C3]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C2]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel C4]
+    vfmadd213ss xmm3, xmm0, [rel C3]
+    vfmadd213ss xmm3, xmm0, [rel C2]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
     vcvtss2si eax, xmm1
     add     eax, 127
     shl     eax, 23
     vmovd   xmm4, eax
     vmulss  xmm3, xmm3, xmm4
-    vaddss  xmm3, xmm3, [rel ONE]
-    vdivss  xmm5, xmm6, xmm3
+    vaddss  xmm3, xmm3, [rel ONE]           ; denom
+    vrcpss  xmm5, xmm5, xmm3
+    vmovss  xmm7, [rel TWO]
+    vfnmadd231ss xmm7, xmm3, xmm5         ; 2 - d*y
+    vmulss  xmm5, xmm5, xmm7
+    vmulss  xmm5, xmm6, xmm5              ; x * 1/denom
     vmovss  [rdi], xmm5
     add     rdi, 4
     dec     rsi

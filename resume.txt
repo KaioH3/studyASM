@@ -1,3 +1,61 @@
+● Now the resumo.txt for LinkedIn:   
+
+● Write(resumo.txt)                                                                                             
+  ⎿  Wrote 39 lines to resumo.txt
+      1 Até assembly o Claude Code tá ajudando.                                                                 
+      2                                      
+      3 Nas últimas semanas construí um projeto que implementa operações de inferência de ML — as mesmas        
+        funções que rodam dentro do ChatGPT, LLaMA e BERT — em assembly puro. Sem framework, sem compilad
+        or gerando código. Instrução por instrução, registrador por registrador.
+      4
+      5 O projeto: studyASM
+      6
+      7 São 9 funções de ML (dot product, GEMM, ReLU, sigmoid, SiLU, GELU, softmax, layer normalization)
+        escritas 3 vezes cada: uma pra Intel/AMD (x86_64 com AVX2/FMA3), uma pra ARM (AArch64 com NEON),
+        uma pra RISC-V 64.
+      8
+      9 Mais criptografia (AES-128 com AES-NI, SHA-256 com SHA-NI), primitivas constant-time contra timin
+        g attacks, e detecção de CPU em runtime.
+     … +29 lines (ctrl+o to expand)
+
+● Now let me verify that the build still works (README/resumo don't affect build, but let's confirm):
+
+● Bash(cd "/home/kak/Área de trabalho/Projetos/studyASM" && make test 2>&1 | grep "Results:")                   
+  ⎿  === Results: 40/40 passed ===
+     === Results: 28/28 passed ===                                                                              
+     === Results: 8/8 passed ===                                                                                
+     … +2 lines (ctrl+o to expand)                                                                              
+                                                                                                                
+● All 265 x86_64 tests pass. Both files are ready:                                      
+                                                                                                                
+  README.md — Complete rewrite with:                                                                            
+  - Hook line connecting to ChatGPT/LLaMA/BERT
+  - "What is this?" section explaining for non-technical readers                                                
+  - "Why does this matter?" with concrete reasons                                                               
+  - Accurate numbers table (61 asm, 780 tests, 9 ML functions)                                                  
+  - ML functions table with plain English explanations                                                          
+  - Optimization techniques section (FMA, Newton-Raphson, branchless, etc.)                                     
+  - Architecture comparison table                                                                               
+  - Copy-paste build/test/CLI commands                                                                          
+  - Full project structure tree                                                                                 
+                                                                                                                
+  resumo.txt — LinkedIn post in Portuguese with:                                                                
+  - "Até assembly o Claude Code tá ajudando" hook                                                               
+  - Project explanation accessible to non-technical audience                                                    
+  - All the impressive numbers (61 files, 780 tests, 3 archs)                                                   
+  - The 5 optimization phases described                                                                         
+  - Specific techniques mentioned (FMA, Newton-Raphson, branchless)                                             
+  - Claude Code mention with concrete value (days → hours)                                                      
+  - Hashtags for reach                                                                                          
+                                                                                                                
+✻ Brewed for 2m 12s                                                                                             
+                                                                                                                
+Resume this session with:                                                                                       
+claude --resume f64e68ea-8450-417e-9043-1aa86de43195
+
+
+
+
 ================================================================================
                     STUDYASM — RESUMO COMPLETO DO PROJETO
 ================================================================================

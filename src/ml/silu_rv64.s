@@ -26,23 +26,17 @@ silu_f32:
     fmul.s  ft1, ft0, ft7
     fcvt.w.s t0, ft1, rne
     fcvt.s.w ft1, t0
-    flw     ft7, 4(t6)
-    fmul.s  ft2, ft1, ft7
-    fsub.s  ft0, ft0, ft2
-    flw     ft3, 8(t6)
-    fmul.s  ft3, ft3, ft0
-    flw     ft7, 12(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
-    flw     ft7, 16(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
-    flw     ft7, 20(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
-    fadd.s  ft3, ft3, fs0
-    fmul.s  ft3, ft3, ft0
-    fadd.s  ft3, ft3, fs0
+    flw     ft7, 4(t6)             # ln(2)
+    fnmsub.s ft0, ft1, ft7, ft0    # r = z - n*ln2
+    flw     ft3, 8(t6)             # c5
+    flw     ft7, 12(t6)            # c4
+    fmadd.s ft3, ft3, ft0, ft7     # c5*r + c4
+    flw     ft7, 16(t6)            # c3
+    fmadd.s ft3, ft3, ft0, ft7
+    flw     ft7, 20(t6)            # c2
+    fmadd.s ft3, ft3, ft0, ft7
+    fmadd.s ft3, ft3, ft0, fs0     # + 1.0
+    fmadd.s ft3, ft3, ft0, fs0
     addi    t0, t0, 127
     slli    t0, t0, 23
     fmv.w.x ft4, t0

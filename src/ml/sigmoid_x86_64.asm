@@ -25,6 +25,7 @@ ONE:      times 8 dd 1.0
 CLAMP_HI: times 8 dd 88.0
 CLAMP_LO: times 8 dd -88.0
 BIAS:     times 8 dd 127                 ; IEEE 754 exponent bias (as int32)
+TWO:      times 8 dd 2.0                 ; for Newton-Raphson reciprocal
 
 section .text
 global sigmoid_f32
@@ -51,17 +52,13 @@ sigmoid_f32:
     vsubps  ymm0, ymm0, ymm2               ; r = z - n*ln(2),  |r| <= ln(2)/2
 
     ; Horner polynomial: exp(r) ≈ 1 + r(1 + r(1/2 + r(1/6 + r(1/24 + r/120))))
+    ; Uses FMA3 (available on all AVX2 CPUs: Intel Haswell+ 2013, AMD Piledriver+ 2012)
     vmovaps ymm3, [rel C5]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C4]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C3]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C2]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]          ; exp(r)
+    vfmadd213ps ymm3, ymm0, [rel C4]       ; c5*r + c4
+    vfmadd213ps ymm3, ymm0, [rel C3]       ; (...)*r + c3
+    vfmadd213ps ymm3, ymm0, [rel C2]       ; (...)*r + c2
+    vfmadd213ps ymm3, ymm0, [rel ONE]      ; (...)*r + 1
+    vfmadd213ps ymm3, ymm0, [rel ONE]      ; exp(r)
 
     ; Reconstruct 2^n via IEEE 754 exponent field: float(2^n) = (n+127) << 23
     vcvtps2dq ymm4, ymm1
@@ -71,10 +68,12 @@ sigmoid_f32:
     ; exp(z) = exp(r) * 2^n
     vmulps  ymm3, ymm3, ymm4
 
-    ; sigmoid = 1 / (1 + exp(z))
-    vaddps  ymm3, ymm3, [rel ONE]
-    vmovaps ymm5, [rel ONE]
-    vdivps  ymm5, ymm5, ymm3
+    ; sigmoid = 1 / (1 + exp(z)) — reciprocal approx + Newton-Raphson (~23-bit)
+    vaddps  ymm3, ymm3, [rel ONE]         ; denom = 1 + exp(z)
+    vrcpps  ymm5, ymm3                    ; ~12-bit 1/denom
+    vmovaps ymm7, [rel TWO]               ; 2.0
+    vfnmadd231ps ymm7, ymm3, ymm5         ; 2 - d*y (ymm7 = TWO - denom*y)
+    vmulps  ymm5, ymm5, ymm7              ; y*(2-d*y) ≈ 23-bit 1/denom
 
     vmovups [rdi], ymm5
     add     rdi, 32
@@ -97,24 +96,21 @@ sigmoid_f32:
     vmulss  xmm2, xmm1, [rel LN2]
     vsubss  xmm0, xmm0, xmm2
     vmovss  xmm3, [rel C5]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C4]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C3]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C2]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel C4]
+    vfmadd213ss xmm3, xmm0, [rel C3]
+    vfmadd213ss xmm3, xmm0, [rel C2]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
     vcvtss2si eax, xmm1
     add     eax, 127
     shl     eax, 23
     vmovd   xmm4, eax
     vmulss  xmm3, xmm3, xmm4
-    vaddss  xmm3, xmm3, [rel ONE]
-    vmovss  xmm5, [rel ONE]
-    vdivss  xmm5, xmm5, xmm3
+    vaddss  xmm3, xmm3, [rel ONE]           ; denom
+    vrcpss  xmm5, xmm5, xmm3              ; ~12-bit 1/denom
+    vmovss  xmm7, [rel TWO]
+    vfnmadd231ss xmm7, xmm3, xmm5         ; 2 - d*y
+    vmulss  xmm5, xmm5, xmm7              ; NR refined 1/denom
     vmovss  [rdi], xmm5
     add     rdi, 4
     dec     rsi

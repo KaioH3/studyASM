@@ -31,8 +31,6 @@ relu_i8:
 .scalar:
     movsx       eax, byte [rdi]        ; load signed byte
     test        eax, eax
-    cmovs       eax, esi               ; if negative, use 0 (but esi might not be 0)
-    ; simpler: just branch
     jns         .store
     xor         eax, eax
 .store:

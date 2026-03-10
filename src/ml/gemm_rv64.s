@@ -43,13 +43,16 @@ gemm_i8:
 .Lloop_j:
     bge     s7, s4, .Lnext_i
 
-    # Compute C[i][j]
+    # Compute C[i][j] (pointer increment for B)
     li      t0, 0               # accumulator
     li      t1, 0               # k = 0
 
     # A_row = A + i*K
     mul     t2, s6, s5
     add     t2, s0, t2          # &A[i*K]
+
+    # B_col_ptr = B + j (starting B pointer for column j)
+    add     t5, s1, s7          # &B[0*N + j]
 
 .Lloop_k:
     bge     t1, s5, .Lstore
@@ -58,16 +61,14 @@ gemm_i8:
     add     t3, t2, t1
     lb      t4, 0(t3)
 
-    # b_val = B[k*N + j] (unsigned)
-    mul     t3, t1, s4
-    add     t3, t3, s7
-    add     t3, s1, t3
-    lbu     t5, 0(t3)
+    # b_val = B[k*N + j] (unsigned) — via pointer
+    lbu     t6, 0(t5)
 
     # accumulate
-    mul     t6, t4, t5
-    add     t0, t0, t6
+    mul     t3, t4, t6
+    add     t0, t0, t3
 
+    add     t5, t5, s4          # B_ptr += N (next row of B)
     addi    t1, t1, 1
     j       .Lloop_k
 

@@ -24,6 +24,7 @@ ONE:      times 8 dd 1.0
 CLAMP_HI: times 8 dd 88.0
 CLAMP_LO: times 8 dd -88.0
 BIAS:     times 8 dd 127
+TWO:      dd 2.0
 NEG_INF:  times 8 dd 0xFF800000    ; -infinity (IEEE 754)
 
 section .text
@@ -94,17 +95,13 @@ softmax_f32:
     vroundps ymm1, ymm1, 0
     vmulps  ymm2, ymm1, [rel LN2]
     vsubps  ymm0, ymm0, ymm2
+    ; Horner exp(r) — FMA3
     vmovaps ymm3, [rel C5]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C4]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C3]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C2]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel C4]
+    vfmadd213ps ymm3, ymm0, [rel C3]
+    vfmadd213ps ymm3, ymm0, [rel C2]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
     vcvtps2dq ymm4, ymm1
     vpaddd  ymm4, ymm4, [rel BIAS]
     vpslld  ymm4, ymm4, 23
@@ -136,16 +133,11 @@ softmax_f32:
     vmulss  xmm2, xmm1, [rel LN2]
     vsubss  xmm0, xmm0, xmm2
     vmovss  xmm3, [rel C5]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C4]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C3]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C2]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel C4]
+    vfmadd213ss xmm3, xmm0, [rel C3]
+    vfmadd213ss xmm3, xmm0, [rel C2]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
     vcvtss2si eax, xmm1
     add     eax, 127
     shl     eax, 23
@@ -159,8 +151,14 @@ softmax_f32:
     jnz     .exp_scalar
 
 .exp_done:
-    ; ===== Pass 3: Normalize by sum =====
-    vbroadcastss ymm10, xmm9           ; ymm10 = sum
+    ; ===== Pass 3: Normalize by sum — compute 1/sum once, then multiply =====
+    ; Reciprocal of sum with Newton-Raphson refinement
+    vrcpss  xmm10, xmm9, xmm9            ; ~12-bit 1/sum
+    vmulss  xmm7, xmm9, xmm10
+    vmovss  xmm6, [rel TWO]
+    vsubss  xmm7, xmm6, xmm7
+    vmulss  xmm10, xmm10, xmm7            ; NR refined 1/sum
+    vbroadcastss ymm10, xmm10             ; broadcast inv_sum
     mov     rcx, rbx
     mov     rsi, r13
 
@@ -168,7 +166,7 @@ softmax_f32:
     cmp     rcx, 8
     jb      .norm_tail
     vmovups ymm0, [rsi]
-    vdivps  ymm0, ymm0, ymm10
+    vmulps  ymm0, ymm0, ymm10             ; multiply instead of divide
     vmovups [rsi], ymm0
     add     rsi, 32
     sub     rcx, 8
@@ -179,7 +177,7 @@ softmax_f32:
     jz      .done
 .norm_scalar:
     vmovss  xmm0, [rsi]
-    vdivss  xmm0, xmm0, xmm9
+    vmulss  xmm0, xmm0, xmm10             ; multiply by inv_sum
     vmovss  [rsi], xmm0
     add     rsi, 4
     dec     rcx

@@ -103,12 +103,19 @@ layernorm_f32:
     vcvtsi2ss xmm1, xmm1, r14d
     vdivss  xmm0, xmm0, xmm1
 
-    ; inv_std = 1 / sqrt(var + eps)
-    vaddss  xmm0, xmm0, xmm15      ; var + eps
-    vsqrtss xmm0, xmm0, xmm0       ; sqrt(var + eps)
-    mov     eax, 0x3F800000         ; 1.0f
-    vmovd   xmm1, eax
-    vdivss  xmm0, xmm1, xmm0       ; 1 / sqrt(var + eps)
+    ; inv_std = 1 / sqrt(var + eps) — vrsqrtss + Newton-Raphson
+    vaddss  xmm0, xmm0, xmm15      ; x = var + eps
+    vrsqrtss xmm1, xmm0, xmm0      ; y ≈ 12-bit 1/sqrt(x)
+    ; NR: y' = y * (1.5 - 0.5*x*y²)
+    vmulss  xmm2, xmm0, xmm1       ; x*y
+    vmulss  xmm2, xmm2, xmm1       ; x*y²
+    mov     eax, 0x3F000000         ; 0.5f
+    vmovd   xmm3, eax
+    vmulss  xmm2, xmm2, xmm3       ; 0.5*x*y²
+    mov     eax, 0x3FC00000         ; 1.5f
+    vmovd   xmm3, eax
+    vsubss  xmm2, xmm3, xmm2       ; 1.5 - 0.5*x*y²
+    vmulss  xmm0, xmm1, xmm2       ; refined rsqrt
     vbroadcastss ymm9, xmm0        ; ymm9 = inv_std
 
     ; ===== Pass 3: Normalize, scale, shift =====

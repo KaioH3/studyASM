@@ -98,36 +98,24 @@ softmax_f32:
     faddp   v29.4s, v29.4s, v29.4s  // sum in v29.s[0]
     cbz     x3, .Lexp_done
 .Lexp_scalar:
+    // Reuse NEON constant registers (s16-s23)
     ldr     s0, [x4], #4
     fsub    s0, s0, s28
-    adr     x9, .Lclamp_lo
-    ldr     s7, [x9]
-    fmax    s0, s0, s7
-    adr     x9, .Lslog2e
-    ldr     s7, [x9]
-    fmul    s1, s0, s7
+    fmax    s0, s0, s23             // clamp_lo
+    fmul    s1, s0, s16             // * log2(e)
     frintn  s1, s1
-    adr     x9, .Lsln2
-    ldr     s7, [x9]
-    fmul    s2, s1, s7
+    fmul    s2, s1, s17             // * ln(2)
     fsub    s0, s0, s2
-    adr     x9, .Lsc
-    ldr     s3, [x9]
+    fmul    s3, s18, s0             // c5 * r
+    fadd    s3, s3, s19             // + c4
     fmul    s3, s3, s0
-    ldr     s7, [x9, #4]
-    fadd    s3, s3, s7
+    fadd    s3, s3, s20             // + c3
     fmul    s3, s3, s0
-    ldr     s7, [x9, #8]
-    fadd    s3, s3, s7
+    fadd    s3, s3, s21             // + c2
     fmul    s3, s3, s0
-    ldr     s7, [x9, #12]
-    fadd    s3, s3, s7
+    fadd    s3, s3, s22             // + 1.0
     fmul    s3, s3, s0
-    adr     x9, .Lone
-    ldr     s7, [x9]
-    fadd    s3, s3, s7
-    fmul    s3, s3, s0
-    fadd    s3, s3, s7
+    fadd    s3, s3, s22             // exp(r)
     fcvtns  w9, s1
     add     w9, w9, #127
     lsl     w9, w9, #23
@@ -139,8 +127,14 @@ softmax_f32:
     b.ne    .Lexp_scalar
 .Lexp_done:
 
-    // ===== Pass 3: Normalize =====
-    dup     v30.4s, v29.s[0]        // broadcast sum
+    // ===== Pass 3: Normalize — compute 1/sum once, then multiply =====
+    // Scalar reciprocal of sum with 2x NR
+    frecpe  s30, s29                    // ~8-bit 1/sum
+    frecps  s7, s29, s30
+    fmul    s30, s30, s7                // iter 1
+    frecps  s7, s29, s30
+    fmul    s30, s30, s7                // iter 2 (~23-bit)
+    dup     v30.4s, v30.s[0]            // broadcast inv_sum
     mov     x3, x21
     mov     x5, x20
 
@@ -148,7 +142,7 @@ softmax_f32:
     cmp     x3, #4
     b.lo    .Lnorm_scalar_start
     ld1     {v0.4s}, [x5]
-    fdiv    v0.4s, v0.4s, v30.4s
+    fmul    v0.4s, v0.4s, v30.4s        // multiply by inv_sum
     st1     {v0.4s}, [x5], #16
     sub     x3, x3, #4
     b       .Lnorm4
@@ -156,7 +150,7 @@ softmax_f32:
     cbz     x3, .Ldone
 .Lnorm_scalar:
     ldr     s0, [x5]
-    fdiv    s0, s0, s29
+    fmul    s0, s0, s30                 // multiply by inv_sum
     str     s0, [x5], #4
     subs    x3, x3, #1
     b.ne    .Lnorm_scalar
@@ -180,16 +174,4 @@ softmax_f32:
     .float -88.0
 .Lneginf:
     .word 0xFF800000
-.Lslog2e:
-    .float 1.44269504089
-.Lsln2:
-    .float 0.693147180559945
-.Lsc:
-    .float 0.00833333333333
-    .float 0.04166666666667
-    .float 0.16666666666667
-    .float 0.5
-.Lone:
-    .float 1.0
-.Lclamp_lo:
-    .float -88.0
+// Scalar path reuses v16-v23, no duplicate data needed

@@ -23,31 +23,31 @@ softmax_f32:
     la      t0, .Lone
     flw     fs0, 0(t0)
 
-    # ===== Pass 1: Find max =====
+    # ===== Pass 1: Find max (pointer increment) =====
     flw     ft0, 0(s0)             # max = input[0]
+    addi    t3, s0, 4              # ptr = &input[1]
     li      t1, 1
     bge     t1, s2, .Lmax_done
 
 .Lmax_loop:
-    slli    t2, t1, 2
-    add     t2, s0, t2
-    flw     ft1, 0(t2)
+    flw     ft1, 0(t3)
     fmax.s  ft0, ft0, ft1
+    addi    t3, t3, 4
     addi    t1, t1, 1
     blt     t1, s2, .Lmax_loop
 
 .Lmax_done:
     # ft0 = max
 
-    # ===== Pass 2: exp(x - max) and sum =====
+    # ===== Pass 2: exp(x - max) and sum (pointer increment) =====
     la      t6, .Lconsts
     fcvt.s.w ft5, zero              # sum = 0.0
+    mv      t3, s0                  # input ptr
+    mv      t5, s1                  # output ptr
     li      t1, 0
 
 .Lexp_loop:
     bge     t1, s2, .Lexp_done
-    slli    t2, t1, 2
-    add     t3, s0, t2
     flw     ft1, 0(t3)
     fsub.s  ft1, ft1, ft0           # x - max
 
@@ -61,46 +61,41 @@ softmax_f32:
     fcvt.w.s t4, ft2, rne
     fcvt.s.w ft2, t4                # n
     flw     ft7, 4(t6)             # ln2
-    fmul.s  ft3, ft2, ft7
-    fsub.s  ft1, ft1, ft3           # r
+    fnmsub.s ft1, ft2, ft7, ft1    # r = z - n*ln2
 
     flw     ft3, 8(t6)             # c5
-    fmul.s  ft3, ft3, ft1
-    flw     ft7, 12(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft1
-    flw     ft7, 16(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft1
-    flw     ft7, 20(t6)
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft1
-    fadd.s  ft3, ft3, fs0
-    fmul.s  ft3, ft3, ft1
-    fadd.s  ft3, ft3, fs0           # exp(r)
+    flw     ft7, 12(t6)            # c4
+    fmadd.s ft3, ft3, ft1, ft7
+    flw     ft7, 16(t6)            # c3
+    fmadd.s ft3, ft3, ft1, ft7
+    flw     ft7, 20(t6)            # c2
+    fmadd.s ft3, ft3, ft1, ft7
+    fmadd.s ft3, ft3, ft1, fs0     # + 1.0
+    fmadd.s ft3, ft3, ft1, fs0     # exp(r)
 
     addi    t4, t4, 127
     slli    t4, t4, 23
     fmv.w.x ft4, t4
     fmul.s  ft3, ft3, ft4           # exp(x - max)
 
-    add     t3, s1, t2
-    fsw     ft3, 0(t3)              # output[i] = exp(x-max)
+    fsw     ft3, 0(t5)              # output[i] = exp(x-max)
     fadd.s  ft5, ft5, ft3           # sum += exp(x-max)
 
+    addi    t3, t3, 4
+    addi    t5, t5, 4
     addi    t1, t1, 1
     j       .Lexp_loop
 
 .Lexp_done:
-    # ===== Pass 3: Normalize =====
+    # ===== Pass 3: Normalize (pointer increment) =====
+    mv      t3, s1                  # output ptr
     li      t1, 0
 .Lnorm_loop:
     bge     t1, s2, .Lnorm_done
-    slli    t2, t1, 2
-    add     t3, s1, t2
     flw     ft1, 0(t3)
     fdiv.s  ft1, ft1, ft5
     fsw     ft1, 0(t3)
+    addi    t3, t3, 4
     addi    t1, t1, 1
     j       .Lnorm_loop
 

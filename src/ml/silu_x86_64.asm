@@ -21,6 +21,7 @@ ONE:      times 8 dd 1.0
 CLAMP_HI: times 8 dd 88.0
 CLAMP_LO: times 8 dd -88.0
 BIAS:     times 8 dd 127
+TWO:      times 8 dd 2.0
 
 section .text
 global silu_f32
@@ -44,18 +45,13 @@ silu_f32:
     vmulps  ymm2, ymm1, [rel LN2]
     vsubps  ymm0, ymm0, ymm2
 
-    ; Horner exp(r)
+    ; Horner exp(r) — FMA3 (all AVX2 CPUs have FMA3)
     vmovaps ymm3, [rel C5]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C4]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C3]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel C2]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
-    vmulps  ymm3, ymm3, ymm0
-    vaddps  ymm3, ymm3, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel C4]
+    vfmadd213ps ymm3, ymm0, [rel C3]
+    vfmadd213ps ymm3, ymm0, [rel C2]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
+    vfmadd213ps ymm3, ymm0, [rel ONE]
 
     ; 2^n
     vcvtps2dq ymm4, ymm1
@@ -63,9 +59,13 @@ silu_f32:
     vpslld  ymm4, ymm4, 23
     vmulps  ymm3, ymm3, ymm4               ; exp(-x)
 
-    ; silu = x * sigmoid(x) = x / (1 + exp(-x))
-    vaddps  ymm3, ymm3, [rel ONE]          ; 1 + exp(-x)
-    vdivps  ymm5, ymm6, ymm3               ; x / (1 + exp(-x))
+    ; silu = x * sigmoid(x) = x / (1 + exp(-x)) — reciprocal + NR
+    vaddps  ymm3, ymm3, [rel ONE]          ; denom = 1 + exp(-x)
+    vrcpps  ymm5, ymm3                     ; ~12-bit 1/denom
+    vmovaps ymm7, [rel TWO]
+    vfnmadd231ps ymm7, ymm3, ymm5          ; 2 - d*y
+    vmulps  ymm5, ymm5, ymm7              ; NR refined 1/denom
+    vmulps  ymm5, ymm6, ymm5              ; x * 1/denom
 
     vmovups [rdi], ymm5
     add     rdi, 32
@@ -88,23 +88,22 @@ silu_f32:
     vmulss  xmm2, xmm1, [rel LN2]
     vsubss  xmm0, xmm0, xmm2
     vmovss  xmm3, [rel C5]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C4]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C3]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel C2]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
-    vmulss  xmm3, xmm3, xmm0
-    vaddss  xmm3, xmm3, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel C4]
+    vfmadd213ss xmm3, xmm0, [rel C3]
+    vfmadd213ss xmm3, xmm0, [rel C2]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
+    vfmadd213ss xmm3, xmm0, [rel ONE]
     vcvtss2si eax, xmm1
     add     eax, 127
     shl     eax, 23
     vmovd   xmm4, eax
     vmulss  xmm3, xmm3, xmm4
-    vaddss  xmm3, xmm3, [rel ONE]
-    vdivss  xmm5, xmm6, xmm3
+    vaddss  xmm3, xmm3, [rel ONE]           ; denom
+    vrcpss  xmm5, xmm5, xmm3
+    vmovss  xmm7, [rel TWO]
+    vfnmadd231ss xmm7, xmm3, xmm5         ; 2 - d*y
+    vmulss  xmm5, xmm5, xmm7
+    vmulss  xmm5, xmm6, xmm5              ; x * 1/denom
     vmovss  [rdi], xmm5
     add     rdi, 4
     dec     rsi

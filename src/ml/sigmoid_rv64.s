@@ -41,26 +41,20 @@ sigmoid_f32:
     fcvt.w.s t0, ft1, rne          # float → int, round nearest
     fcvt.s.w ft1, t0               # back to float (n)
 
-    # r = z - n * ln(2)
+    # r = z - n * ln(2)  (fnmsub: rd = rs1*rs2 - rs3 → we want z - n*ln2)
     flw     ft7, 4(t6)             # ln(2)
-    fmul.s  ft2, ft1, ft7
-    fsub.s  ft0, ft0, ft2          # r
+    fnmsub.s ft0, ft1, ft7, ft0    # r = -(n*ln2) + z = z - n*ln2
 
-    # Horner polynomial: exp(r)
+    # Horner polynomial: exp(r) — using fmadd.s (F extension)
     flw     ft3, 8(t6)             # c5 = 1/120
-    fmul.s  ft3, ft3, ft0
     flw     ft7, 12(t6)            # c4
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
+    fmadd.s ft3, ft3, ft0, ft7     # c5*r + c4
     flw     ft7, 16(t6)            # c3
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
+    fmadd.s ft3, ft3, ft0, ft7     # (...)*r + c3
     flw     ft7, 20(t6)            # c2
-    fadd.s  ft3, ft3, ft7
-    fmul.s  ft3, ft3, ft0
-    fadd.s  ft3, ft3, fs0          # + 1.0
-    fmul.s  ft3, ft3, ft0
-    fadd.s  ft3, ft3, fs0          # exp(r)
+    fmadd.s ft3, ft3, ft0, ft7     # (...)*r + c2
+    fmadd.s ft3, ft3, ft0, fs0     # (...)*r + 1.0
+    fmadd.s ft3, ft3, ft0, fs0     # exp(r)
 
     # 2^n: construct float from exponent bits
     addi    t0, t0, 127            # n + bias
