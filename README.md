@@ -2,7 +2,7 @@
 
 **ML inference and cryptography — in pure assembly, across 3 architectures.**
 
-> The same math that powers ChatGPT, LLaMA, and BERT — sigmoid, softmax, GELU, matrix multiply — written by hand in x86_64, AArch64, and RISC-V 64 assembly. No frameworks. No compiler. Just registers and instructions.
+> The same math that powers ChatGPT, LLaMA, and BERT — sigmoid, softmax, GELU, matrix multiply — written in x86_64, AArch64, and RISC-V 64 assembly. No frameworks. No compiler. Just registers and instructions.
 
 [![ASM](https://img.shields.io/badge/ASM-NASM%20%7C%20GAS-red)]()
 [![Architectures](https://img.shields.io/badge/arch-x86__64%20%7C%20AArch64%20%7C%20RISC--V%2064-333)]()
@@ -15,7 +15,7 @@
 
 When you talk to ChatGPT or run LLaMA on your laptop, the AI is really just doing math — dot products, matrix multiplications, activation functions like ReLU and sigmoid. Libraries like PyTorch and llama.cpp run these operations using optimized low-level code.
 
-**This project implements those same operations at the lowest level possible: hand-written assembly.** Each function is written three times — once for Intel/AMD (x86_64), once for ARM (AArch64), and once for RISC-V — using architecture-specific optimizations like AVX2, NEON, and FMA instructions.
+**This project implements those same operations at the lowest level possible: assembly code.** Each function is written three times — once for Intel/AMD (x86_64), once for ARM (AArch64), and once for RISC-V — using architecture-specific optimizations like AVX2, NEON, and FMA instructions.
 
 It's not a toy. It's 61 assembly files, 780 tests across 3 architectures, real SIMD vectorization, and cryptographic functions validated against NIST official test vectors.
 
